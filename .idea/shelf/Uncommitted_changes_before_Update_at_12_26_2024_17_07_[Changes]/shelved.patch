@@ -1,0 +1,726 @@
+Index: Calculations.py
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.BaseRevisionTextPatchEP
+<+>import numpy as np\r\nimport matplotlib.pyplot as plt\r\nimport scipy as sc\r\n\r\n'''THERMALLY PERFECT GAS ASSUMPTION'''\r\n# constants\r\nR = 287  # J/kgK\r\n\r\n\r\n### Isentropic Flow Relations\r\ndef isen(**kwargs):\r\n    gam = kwargs.get('gamma')\r\n    if gam is None:\r\n        raise ValueError(\"You must provide the ratio of specific heats 'gamma'.\")\r\n\r\n    nongamma_keys = [key for key in kwargs if key != 'gamma']\r\n\r\n    nongamma = nongamma_keys[0]\r\n    value = kwargs[nongamma]\r\n\r\n    def calc_mach_from_p0p(p0_p, gam):\r\n        def f(x):\r\n            return ((1 + ((gam - 1) / 2) * x ** 2) ** (gam / (gam - 1))) - p0_p\r\n\r\n        def df(x):\r\n            return 2 * gam * x * (gam / 2 - 1 / 2) * (x ** 2 * (gam / 2 - 1 / 2) + 1) ** (gam / (gam - 1)) / (\r\n                        (gam - 1) * (x ** 2 * (gam / 2 - 1 / 2) + 1))\r\n\r\n        x0 = 1.0\r\n        M = sc.optimize.newton(f, x0, df)\r\n        return M\r\n\r\n    def calc_mach_from_rho0rho(rho0_rho, gam):\r\n        def f(x):\r\n            return ((1 + ((gam - 1) / 2) * x ** 2) ** (1 / (gam - 1))) - rho0_rho\r\n\r\n        def df(x):\r\n            return 2 * x * (gam / 2 - 1 / 2) * (x ** 2 * (gam / 2 - 1 / 2) + 1) ** (1 / (gam - 1)) / (\r\n                        (gam - 1) * (x ** 2 * (gam / 2 - 1 / 2) + 1))\r\n\r\n        x0 = 1.0\r\n        M = sc.optimize.newton(f, x0, df)\r\n        return M\r\n\r\n    def calc_mach_from_t0t(T0_T, gam):\r\n        def f(x):\r\n            return (1 + ((gam - 1) / 2) * x ** 2) - T0_T\r\n\r\n        def df(x):\r\n            return 2 * x * (gam / 2 - 1 / 2)\r\n\r\n        x0 = 1.0\r\n        M = sc.optimize.newton(f, x0, df)\r\n        return M\r\n\r\n    def calc_mach_from_prandtl_meyer(angle, gam):\r\n        rad_ang = angle * np.pi / 180\r\n\r\n        def f(x):\r\n            return (np.sqrt((gam + 1) / (gam - 1))) * np.arctan(\r\n                np.sqrt((x ** 2 - 1) * ((gam - 1) / (gam + 1)))) - np.arctan(np.sqrt(x ** 2 - 1)) - rad_ang\r\n\r\n        def df(x):\r\n            return x * np.sqrt((gam + 1) / (gam - 1)) * np.sqrt((gam - 1) * (x ** 2 - 1) / (gam + 1)) / (\r\n                        (x ** 2 - 1) * ((gam - 1) * (x ** 2 - 1) / (gam + 1) + 1)) - 1 / (x * np.sqrt(x ** 2 - 1))\r\n\r\n        x0 = 1.0\r\n        M = sc.optimize.newton(f, x0, df)\r\n        return M\r\n\r\n    def calc_mach_from_aa(aa, gam, supersonic=True):\r\n        def f(x):\r\n            return (1 / x) * ((2 / (gam + 1)) * (1 + ((gam - 1) / 2) * x ** 2)) ** ((gam + 1) / (2 * (gam - 1))) - aa\r\n\r\n        def df(x):\r\n            return 2 * (2 * (x ** 2 * (gam / 2 - 1 / 2) + 1) / (gam + 1)) ** ((gam + 1) / (2 * gam - 2)) * (\r\n                        gam / 2 - 1 / 2) * (gam + 1) / ((2 * gam - 2) * (x ** 2 * (gam / 2 - 1 / 2) + 1)) - (\r\n                        2 * (x ** 2 * (gam / 2 - 1 / 2) + 1) / (gam + 1)) ** ((gam + 1) / (2 * gam - 2)) / x ** 2\r\n\r\n        if supersonic:\r\n            x0 = 1.5\r\n            M = sc.optimize.newton(f, x0, df)\r\n\r\n        else:\r\n            x0 = 0.5\r\n            M = sc.optimize.newton(f, x0, df)\r\n\r\n        return M\r\n\r\n    def M_func(value, gam):\r\n        return value\r\n\r\n    def calc_mach_from_mach_wave_angle(mu, gam):\r\n        mu_rad = mu * np.pi / 180\r\n        M = 1 / np.sin(mu_rad)\r\n        return M\r\n\r\n    mach_calculators = {\r\n        'M': M_func,\r\n        'p0_p': calc_mach_from_p0p,\r\n        'rho0_rho': calc_mach_from_rho0rho,\r\n        'T0_T': calc_mach_from_t0t,\r\n        'Prandtl_Meyer_Angle_(deg)': calc_mach_from_prandtl_meyer,\r\n        'Mach_Wave_Angel_(deg)': calc_mach_from_mach_wave_angle,\r\n        'A_As_sub': lambda v, gam: calc_mach_from_aa(v, gam, supersonic=False),\r\n        'A_As_sup': lambda v, gam: calc_mach_from_aa(v, gam, supersonic=True),\r\n    }\r\n\r\n    M = mach_calculators[nongamma](value, gam)\r\n\r\n    results = {\r\n        'M': M,\r\n        'p0_p': (1 + ((gam - 1) / 2) * M ** 2) ** (gam / (gam - 1)),\r\n        'rho0 rho': (1 + ((gam - 1) / 2) * M ** 2) ** (1 / (gam - 1)),\r\n        'T0_T': 1 + ((gam - 1) / 2) * M ** 2,\r\n        'Prandtl Meyer Angle (deg)': '' if M < 1 else (((np.sqrt((gam + 1) / (gam - 1))) * np.arctan(\r\n            np.sqrt((M ** 2 - 1) * ((gam - 1) / (gam + 1)))) - np.arctan(np.sqrt(M ** 2 - 1))) * 180 / np.pi),\r\n        'Mach Wave Angle (deg)': '' if M < 1 else np.arcsin(1 / M) * 180 / np.pi,\r\n        'A/A*': (1 / M) * ((2 / (gam + 1)) * (1 + ((gam - 1) / 2) * M ** 2)) ** ((gam + 1) / (2 * (gam - 1))),\r\n        'p*/p': (2/(gam + 1)) ** (gam/(gam-1)),\r\n        'rho*/rho': (2/(gam + 1)) ** (1/(gam-1)),\r\n        'T*/T': (2/(gam + 1))\r\n    }\r\n\r\n    return results\r\n\r\n### Normal Shock Relations\r\ndef norm_shock(**kwargs):\r\n    gam = kwargs.get('gamma')\r\n    if gam is None:\r\n        raise ValueError(\"You must provide the ratio of specific heats 'gamma'.\")\r\n    nongamma_keys = [key for key in kwargs if key != 'gamma']\r\n\r\n    nongamma = nongamma_keys[0]\r\n    value = kwargs[nongamma]\r\n\r\n    def calc_M1_from_M2(M2,gam):\r\n        def f(x):\r\n            return ((2 + (gam - 1)*x**2)/(2 * gam * x**2 - (gam - 1))) - M2**2\r\n\r\n        def df(x):\r\n            return -4*gam*x*(x**2*(gam - 1) + 2)/(2*gam*x**2 - gam + 1)**2 + 2*x*(gam - 1)/(2*gam*x**2 - gam + 1)\r\n\r\n        x0 = 0.5\r\n        M1= sc.optimize.newton(f, x0, df)\r\n        return M1\r\n\r\n    def calc_M1_from_rho2rho1(rho2_rho1,gam):\r\n        def f(x):\r\n            return (((gam + 1) * x ** 2)/(2 + (gam - 1) * x ** 2)) - rho2_rho1\r\n\r\n        def df(x):\r\n            return -2*x**3*(gam - 1)*(gam + 1)/(x**2*(gam - 1) + 2)**2 + 2*x*(gam + 1)/(x**2*(gam - 1) + 2)\r\n\r\n        x0 = 1\r\n        M1 = sc.optimize.newton(f, x0, df)\r\n        return M1\r\n\r\n    def calc_M1_from_p2p1(p2_p1,gam):\r\n        def f(x):\r\n            return 1 + (2*gam/(gam + 1))*(x**2 - 1) - p2_p1\r\n\r\n        def df(x):\r\n            return 4*gam*x/(gam + 1)\r\n\r\n        x0 = 1\r\n        M1 = sc.optimize.newton(f, x0, df)\r\n        return M1\r\n\r\n    def calc_M1_from_T2T1(T2_T1,gam):\r\n        def f(x):\r\n            return 1 + ((2*(gam - 1)*(x**2 - 1)*(gam*x**2 +1))/((gam + 1)**2)*x**2) - T2_T1\r\n\r\n        def df(x):\r\n            return 2*gam*x**3*(2*gam - 2)*(x**2 - 1)/(gam + 1)**2 + 2*x**3*(2*gam - 2)*(gam*x**2 + 1)/(gam + 1)**2 + 2*x*(2*gam - 2)*(x**2 - 1)*(gam*x**2 + 1)/(gam + 1)**2\r\n\r\n        x0 = 1\r\n        M1 = sc.optimize.newton(f, x0, df)\r\n        return M1\r\n\r\n    def calc_M1_from_p02p01(p02_p01,gam):\r\n        def f(x):\r\n            return ((((gam + 1)*x**2)/(2 + (gam - 1)*x**2))**(gam/(gam - 1))) * (((gam + 1)/(2*gam*x**2 - (gam - 1)))**(1/(gam - 1))) - p02_p01\r\n\r\n        def df(x):\r\n            return -4*gam*x*((gam + 1)/(2*gam*x**2 - gam + 1))**(1/(gam - 1))*(x**2*(gam + 1)/(x**2*(gam - 1) + 2))**(gam/(gam - 1))/((gam - 1)*(2*gam*x**2 - gam + 1)) + gam*((gam + 1)/(2*gam*x**2 - gam + 1))**(1/(gam - 1))*(x**2*(gam + 1)/(x**2*(gam - 1) + 2))**(gam/(gam - 1))*(x**2*(gam - 1) + 2)*(-2*x**3*(gam - 1)*(gam + 1)/(x**2*(gam - 1) + 2)**2 + 2*x*(gam + 1)/(x**2*(gam - 1) + 2))/(x**2*(gam - 1)*(gam + 1))\r\n\r\n        x0 = 1\r\n        M1 = sc.optimize.newton(f, x0, df)\r\n        return M1\r\n\r\n    def calc_M1_from_p02p1(p02_p1,gam):\r\n        def f(x):\r\n            return ((1-gam+2*gam*x**2)/(gam+1))*(((((gam+1)**2)*x**2)/(4*gam*x**2 - 2*(gam - 1)))**(gam/(gam-1))) - p02_p1\r\n        def df(x):\r\n            return 4*gam*x*(x**2*(gam + 1)**2/(4*gam*x**2 - 2*gam + 2))**(gam/(gam - 1))/(gam + 1) + gam*(x**2*(gam + 1)**2/(4*gam*x**2 - 2*gam + 2))**(gam/(gam - 1))*(-8*gam*x**3*(gam + 1)**2/(4*gam*x**2 - 2*gam + 2)**2 + 2*x*(gam + 1)**2/(4*gam*x**2 - 2*gam + 2))*(2*gam*x**2 - gam + 1)*(4*gam*x**2 - 2*gam + 2)/(x**2*(gam - 1)*(gam + 1)**3)\r\n\r\n        x0 = 1\r\n        M1 = sc.optimize.newton(f, x0, df)\r\n        return M1\r\n\r\n    def M1_func(value,gam):\r\n        return value\r\n\r\n    if nongamma == 'M1' and value < 1.0:\r\n        raise ValueError(\"M1 cannot be less than 1\")\r\n\r\n    reln_calculate = {\r\n            'M1': M1_func,\r\n            'M2': calc_M1_from_M2,\r\n            'rho2_rho1': calc_M1_from_rho2rho1,\r\n            'p2_p1': calc_M1_from_p2p1,\r\n            'T2_T1': calc_M1_from_T2T1,\r\n            'p02_p01': calc_M1_from_p02p01,\r\n            'p02_p1': calc_M1_from_p02p1\r\n    }\r\n\r\n    M1 = reln_calculate[nongamma](value,gam)\r\n\r\n    results ={\r\n        'M1': M1,\r\n        'M2': ((2 + (gam - 1)*M1**2)/(2 * gam * M1**2 - (gam - 1))),\r\n        'rho2/rho1': (((gam + 1) * M1 ** 2)/(2 + (gam - 1) * M1 ** 2)),\r\n        'p2/p1': 1 + (2*gam/(gam + 1))*(M1**2 - 1),\r\n        'T2/T1': 1 + ((2*(gam - 1)*(M1**2 - 1)*(gam*M1**2 +1))/((gam + 1)**2)*M1**2),\r\n        'p02/p01': ((((gam + 1)*M1**2)/(2 + (gam - 1)*M1**2))**(gam/(gam - 1))) * (((gam + 1)/(2*gam*M1**2 - (gam - 1)))**(1/(gam - 1))),\r\n        'p02/p1': ((1-gam+2*gam*M1**2)/(gam+1))*(((((gam+1)**2)*M1**2)/(4*gam*M1**2 - 2*(gam - 1)))**(gam/(gam-1))),\r\n        'delS/R': np.log(((((gam + 1)*M1**2)/(2 + (gam - 1)*M1**2))**(gam/(gam - 1))) * (((gam + 1)/(2*gam*M1**2 - (gam - 1)))**(1/(gam - 1))))\r\n    }\r\n\r\n    return results\r\n\r\n### Oblique Shock Relations\r\ndef oblique_shock(**kwargs):\r\n    gam = kwargs.get('gamma')\r\n    if gam is None:\r\n        raise ValueError(\"You must provide the ratio of specific heats 'gamma'.\")\r\n\r\n    gamma = kwargs['gamma']\r\n\r\n    nongamma_keys = [key for key in kwargs if key != 'gamma']\r\n\r\n    nongamma = nongamma_keys\r\n\r\n    reqd_keys = ['M1','M1n','del_deg','wave_ang_deg']\r\n\r\n    if nongamma[0] == nongamma[1]:\r\n        raise TypeError(\"You cannot use the same parameter twice!\")\r\n\r\n    for i in nongamma:\r\n        if i not in reqd_keys:\r\n            raise TypeError(\"How\")\r\n\r\n        if i == 'M1' and kwargs[i] <= 1.0:\r\n            raise ValueError(\"M1 cannot be less than or equal to 1\")\r\n\r\n    values = [kwargs[i] for i in nongamma]\r\n\r\n    def delta_from_beta_M1(M1,beta):\r\n        return np.arctan(((np.sin(beta))*(2*M1**2)-1)/(np.tan(beta)*(2+(gamma + np.cos(2*beta))*M1**2)))\r\n    def calc_beta_delta(M1,M1n):\r\n        beta = np.arcsin(M1n/M1)\r\n        delta = delta_from_beta_M1(M1,beta)\r\n        tmp = {\r\n            'M1': M1,\r\n            'M1n': M1n,\r\n            'del_deg': (180/np.pi)*delta,\r\n            'wave_angle_deg': (180 / np.pi) * beta\r\n        }\r\n        return tmp\r\n\r\n    def calc_M1n_delta(M1,wave_ang_deg):\r\n        beta = wave_ang_deg * np.pi/180\r\n        M1n = M1*np.sin(beta)\r\n        delta = delta_from_beta_M1(M1, beta)\r\n        tmp = {\r\n            'M1': M1,\r\n            'M1n': M1n,\r\n            'del_deg': (180 / np.pi) * delta,\r\n            'wave_angle_deg': (180 / np.pi) * beta\r\n        }\r\n        return tmp\r\n\r\n    def calc_M1n_beta(M1,del_deg):\r\n        delta = del_deg * np.pi/180\r\n\r\n        def f(x):\r\n            return ((np.sin(x))*(2*M1**2)-1)/(np.tan(x)*(2+(gamma + np.cos(2*x))*M1**2)) - np.tan(delta)\r\n\r\n        def df(x):\r\n            return 2*M1**2*np.cos(x)/((M1**2*(gamma + np.cos(2*x)) + 2)*np.tan(x)) + 2*M1**2*(2*M1**2*np.sin(x) - 1)*np.sin(2*x)/((M1**2*(gamma + np.cos(2*x)) + 2)**2*np.tan(x)) + (2*M1**2*np.sin(x) - 1)*(-np.tan(x)**2 - 1)/((M1**2*(gamma + np.cos(2*x)) + 2)*np.tan(x)**2)\r\n\r\n        x0 = 20 * np.pi/180\r\n        beta = sc.optimize.newton(f, x0, df)\r\n        M1n = M1 * np.sin(beta)\r\n        tmp = {\r\n            'M1': M1,\r\n            'M1n': M1n,\r\n            'del_deg': (180 / np.pi) * delta,\r\n            'wave_angle_deg': (180 / np.pi) * beta\r\n        }\r\n        return tmp\r\n\r\n    def calc_M1_delta(M1n,wave_angle_deg):\r\n        beta = wave_angle_deg * np.pi/180\r\n        M1 = M1n / np.sin(beta)\r\n        delta = delta_from_beta_M1(M1,beta)\r\n        tmp = {\r\n            'M1': M1,\r\n            'M1n': M1n,\r\n            'del_deg': (180 / np.pi) * delta,\r\n            'wave_angle_deg': (180 / np.pi) * beta\r\n        }\r\n        return tmp\r\n\r\n    def calc_M1_beta(M1n,del_deg):\r\n        delta = del_deg * np.pi/180\r\n\r\n        def f(x):\r\n            return ((2*M1n**2 - 1)/(np.tan(x)*(2 + (gamma + np.cos(2*x))*(M1n/np.sin(x))**2))) - np.tan(delta)\r\n\r\n        def df(x):\r\n            return (2*M1n**2 - 1)*(-np.tan(x)**2 - 1)/((M1n**2*(gamma + np.cos(2*x))/np.sin(x)**2 + 2)*np.tan(x)**2) + (2*M1n**2 - 1)*(2*M1n**2*(gamma + np.cos(2*x))*np.cos(x)/np.sin(x)**3 + 2*M1n**2*np.sin(2*x)/np.sin(x)**2)/((M1n**2*(gamma + np.cos(2*x))/np.sin(x)**2 + 2)**2*np.tan(x))\r\n\r\n        x0 = 20 * np.pi / 180\r\n        beta = sc.optimize.newton(f, x0, df)\r\n        M1 = M1n / np.sin(beta)\r\n        tmp = {\r\n            'M1': M1,\r\n            'M1n': M1n,\r\n            'del_deg': (180 / np.pi) * delta,\r\n            'wave_angle_deg': (180 / np.pi) * beta\r\n        }\r\n        return tmp\r\n\r\n    def calc_M1_M1n(wave_angle_deg,del_deg):\r\n        beta = wave_angle_deg * np.pi/180\r\n        delta = del_deg * np.pi/180\r\n        def f(x):\r\n            return ((np.sin(beta)) * (2 * x ** 2) - 1) / (np.tan(beta) * (2 + (gamma + np.cos(2 * beta)) * x ** 2)) - np.tan(delta)\r\n\r\n        def df(x):\r\n            return -2*x*(gamma + np.cos(2*beta))*(2*x**2*np.sin(beta) - 1)/((x**2*(gamma + np.cos(2*beta)) + 2)**2*np.tan(beta)) + 4*x*np.sin(beta)/((x**2*(gamma + np.cos(2*beta)) + 2)*np.tan(beta))\r\n\r\n        x0 = 1.5\r\n        M1 = sc.optimize.newton(f, x0, df)\r\n        M1n = M1 * np.sin(beta)\r\n        tmp = {\r\n            'M1': M1,\r\n            'M1n': M1n,\r\n            'del_deg': (180 / np.pi) * delta,\r\n            'wave_angle_deg': (180 / np.pi) * beta\r\n        }\r\n        return tmp\r\n\r\n    def calc_unknown(p1,v1,p2,v2):\r\n        param_values = {p1: v1, p2: v2}\r\n        combos = {\r\n            frozenset({'M1','M1n'}): calc_beta_delta,\r\n            frozenset({'M1','wave_ang_deg'}): calc_M1n_delta,\r\n            frozenset({'M1','del_deg'}): calc_M1n_beta,\r\n            frozenset({'M1n','wave_angle_deg'}): calc_M1_delta,\r\n            frozenset({'M1n','del_deg'}): calc_M1_beta,\r\n            frozenset({'wave_angle_deg','del_deg'}): calc_M1_M1n\r\n        }\r\n\r\n        input_combo = frozenset(param_values.keys())\r\n\r\n        handle = combos.get(input_combo)\r\n        func_params = handle.__code__.co_varnames[:handle.__code__.co_argcount]\r\n        args = [param_values[param] for param in func_params]\r\n\r\n        return handle(*args)\r\n\r\n    Output = calc_unknown(nongamma[0],values[0],nongamma[1],values[1])\r\n    properties = norm_shock(M1=Output['M1n'],gamma=Output['gamma'])\r\n\r\n    results = {\r\n        'M1n': Output['M1n'],\r\n        'M1': Output['M1'],\r\n        'Wave angle (deg)': Output['beta'],\r\n        'Delta (deg)': Output['delta'],\r\n        'M2n': properties['M2'],\r\n        'M2': properties['M2'] / np.sin(Output['beta'] - Output['delta']),\r\n        'rho2/rho1': properties['rho2/rho1'],\r\n        'p2/p1': properties['p2/p1'],\r\n        'T2/T1': properties['T2/T1'],\r\n        'p02/p01': properties['p02/p01'],\r\n        'delS/R': properties['delS/R']\r\n    }\r\n    return results\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/Calculations.py b/Calculations.py
+--- a/Calculations.py	
++++ b/Calculations.py	
+@@ -1,10 +1,10 @@
+ import numpy as np
+ import matplotlib.pyplot as plt
+ import scipy as sc
++from numpy import sin, cos, tan
+ 
+ '''THERMALLY PERFECT GAS ASSUMPTION'''
+-# constants
+-R = 287  # J/kgK
++
+ 
+ 
+ ### Isentropic Flow Relations
+@@ -24,7 +24,7 @@
+ 
+         def df(x):
+             return 2 * gam * x * (gam / 2 - 1 / 2) * (x ** 2 * (gam / 2 - 1 / 2) + 1) ** (gam / (gam - 1)) / (
+-                        (gam - 1) * (x ** 2 * (gam / 2 - 1 / 2) + 1))
++                    (gam - 1) * (x ** 2 * (gam / 2 - 1 / 2) + 1))
+ 
+         x0 = 1.0
+         M = sc.optimize.newton(f, x0, df)
+@@ -36,7 +36,7 @@
+ 
+         def df(x):
+             return 2 * x * (gam / 2 - 1 / 2) * (x ** 2 * (gam / 2 - 1 / 2) + 1) ** (1 / (gam - 1)) / (
+-                        (gam - 1) * (x ** 2 * (gam / 2 - 1 / 2) + 1))
++                    (gam - 1) * (x ** 2 * (gam / 2 - 1 / 2) + 1))
+ 
+         x0 = 1.0
+         M = sc.optimize.newton(f, x0, df)
+@@ -62,7 +62,7 @@
+ 
+         def df(x):
+             return x * np.sqrt((gam + 1) / (gam - 1)) * np.sqrt((gam - 1) * (x ** 2 - 1) / (gam + 1)) / (
+-                        (x ** 2 - 1) * ((gam - 1) * (x ** 2 - 1) / (gam + 1) + 1)) - 1 / (x * np.sqrt(x ** 2 - 1))
++                    (x ** 2 - 1) * ((gam - 1) * (x ** 2 - 1) / (gam + 1) + 1)) - 1 / (x * np.sqrt(x ** 2 - 1))
+ 
+         x0 = 1.0
+         M = sc.optimize.newton(f, x0, df)
+@@ -74,8 +74,8 @@
+ 
+         def df(x):
+             return 2 * (2 * (x ** 2 * (gam / 2 - 1 / 2) + 1) / (gam + 1)) ** ((gam + 1) / (2 * gam - 2)) * (
+-                        gam / 2 - 1 / 2) * (gam + 1) / ((2 * gam - 2) * (x ** 2 * (gam / 2 - 1 / 2) + 1)) - (
+-                        2 * (x ** 2 * (gam / 2 - 1 / 2) + 1) / (gam + 1)) ** ((gam + 1) / (2 * gam - 2)) / x ** 2
++                    gam / 2 - 1 / 2) * (gam + 1) / ((2 * gam - 2) * (x ** 2 * (gam / 2 - 1 / 2) + 1)) - (
++                    2 * (x ** 2 * (gam / 2 - 1 / 2) + 1) / (gam + 1)) ** ((gam + 1) / (2 * gam - 2)) / x ** 2
+ 
+         if supersonic:
+             x0 = 1.5
+@@ -110,20 +110,21 @@
+ 
+     results = {
+         'M': M,
+-        'p0_p': (1 + ((gam - 1) / 2) * M ** 2) ** (gam / (gam - 1)),
+-        'rho0 rho': (1 + ((gam - 1) / 2) * M ** 2) ** (1 / (gam - 1)),
+-        'T0_T': 1 + ((gam - 1) / 2) * M ** 2,
++        'p0/p': (1 + ((gam - 1) / 2) * M ** 2) ** (gam / (gam - 1)),
++        'rho0/rho': (1 + ((gam - 1) / 2) * M ** 2) ** (1 / (gam - 1)),
++        'T0/T': 1 + ((gam - 1) / 2) * M ** 2,
+         'Prandtl Meyer Angle (deg)': '' if M < 1 else (((np.sqrt((gam + 1) / (gam - 1))) * np.arctan(
+             np.sqrt((M ** 2 - 1) * ((gam - 1) / (gam + 1)))) - np.arctan(np.sqrt(M ** 2 - 1))) * 180 / np.pi),
+         'Mach Wave Angle (deg)': '' if M < 1 else np.arcsin(1 / M) * 180 / np.pi,
+         'A/A*': (1 / M) * ((2 / (gam + 1)) * (1 + ((gam - 1) / 2) * M ** 2)) ** ((gam + 1) / (2 * (gam - 1))),
+-        'p*/p': (2/(gam + 1)) ** (gam/(gam-1)),
+-        'rho*/rho': (2/(gam + 1)) ** (1/(gam-1)),
+-        'T*/T': (2/(gam + 1))
++        'p*/p': (2 / (gam + 1)) ** (gam / (gam - 1)),
++        'rho*/rho': (2 / (gam + 1)) ** (1 / (gam - 1)),
++        'T*/T': (2 / (gam + 1))
+     }
+ 
+     return results
+ 
++
+ ### Normal Shock Relations
+ def norm_shock(**kwargs):
+     gam = kwargs.get('gamma')
+@@ -134,102 +135,124 @@
+     nongamma = nongamma_keys[0]
+     value = kwargs[nongamma]
+ 
+-    def calc_M1_from_M2(M2,gam):
++    def calc_M1_from_M2(M2, gam):
+         def f(x):
+-            return ((2 + (gam - 1)*x**2)/(2 * gam * x**2 - (gam - 1))) - M2**2
++            return ((2 + (gam - 1) * x ** 2) / (2 * gam * x ** 2 - (gam - 1))) - M2 ** 2
+ 
+         def df(x):
+-            return -4*gam*x*(x**2*(gam - 1) + 2)/(2*gam*x**2 - gam + 1)**2 + 2*x*(gam - 1)/(2*gam*x**2 - gam + 1)
++            return -4 * gam * x * (x ** 2 * (gam - 1) + 2) / (2 * gam * x ** 2 - gam + 1) ** 2 + 2 * x * (gam - 1) / (
++                        2 * gam * x ** 2 - gam + 1)
+ 
+         x0 = 0.5
+-        M1= sc.optimize.newton(f, x0, df)
++        M1 = sc.optimize.newton(f, x0, df)
+         return M1
+ 
+-    def calc_M1_from_rho2rho1(rho2_rho1,gam):
++    def calc_M1_from_rho2rho1(rho2_rho1, gam):
+         def f(x):
+-            return (((gam + 1) * x ** 2)/(2 + (gam - 1) * x ** 2)) - rho2_rho1
++            return (((gam + 1) * x ** 2) / (2 + (gam - 1) * x ** 2)) - rho2_rho1
+ 
+         def df(x):
+-            return -2*x**3*(gam - 1)*(gam + 1)/(x**2*(gam - 1) + 2)**2 + 2*x*(gam + 1)/(x**2*(gam - 1) + 2)
++            return -2 * x ** 3 * (gam - 1) * (gam + 1) / (x ** 2 * (gam - 1) + 2) ** 2 + 2 * x * (gam + 1) / (
++                        x ** 2 * (gam - 1) + 2)
+ 
+         x0 = 1
+         M1 = sc.optimize.newton(f, x0, df)
+         return M1
+ 
+-    def calc_M1_from_p2p1(p2_p1,gam):
++    def calc_M1_from_p2p1(p2_p1, gam):
+         def f(x):
+-            return 1 + (2*gam/(gam + 1))*(x**2 - 1) - p2_p1
++            return 1 + (2 * gam / (gam + 1)) * (x ** 2 - 1) - p2_p1
+ 
+         def df(x):
+-            return 4*gam*x/(gam + 1)
++            return 4 * gam * x / (gam + 1)
+ 
+         x0 = 1
+         M1 = sc.optimize.newton(f, x0, df)
+         return M1
+ 
+-    def calc_M1_from_T2T1(T2_T1,gam):
++    def calc_M1_from_T2T1(T2_T1, gam):
+         def f(x):
+-            return 1 + ((2*(gam - 1)*(x**2 - 1)*(gam*x**2 +1))/((gam + 1)**2)*x**2) - T2_T1
++            return 1 + ((2 * (gam - 1) * (x ** 2 - 1) * (gam * x ** 2 + 1)) / ((gam + 1) ** 2) * x ** 2) - T2_T1
+ 
+         def df(x):
+-            return 2*gam*x**3*(2*gam - 2)*(x**2 - 1)/(gam + 1)**2 + 2*x**3*(2*gam - 2)*(gam*x**2 + 1)/(gam + 1)**2 + 2*x*(2*gam - 2)*(x**2 - 1)*(gam*x**2 + 1)/(gam + 1)**2
++            return 2 * gam * x ** 3 * (2 * gam - 2) * (x ** 2 - 1) / (gam + 1) ** 2 + 2 * x ** 3 * (2 * gam - 2) * (
++                        gam * x ** 2 + 1) / (gam + 1) ** 2 + 2 * x * (2 * gam - 2) * (x ** 2 - 1) * (
++                        gam * x ** 2 + 1) / (gam + 1) ** 2
+ 
+         x0 = 1
+         M1 = sc.optimize.newton(f, x0, df)
+         return M1
+ 
+-    def calc_M1_from_p02p01(p02_p01,gam):
++    def calc_M1_from_p02p01(p02_p01, gam):
+         def f(x):
+-            return ((((gam + 1)*x**2)/(2 + (gam - 1)*x**2))**(gam/(gam - 1))) * (((gam + 1)/(2*gam*x**2 - (gam - 1)))**(1/(gam - 1))) - p02_p01
++            return ((((gam + 1) * x ** 2) / (2 + (gam - 1) * x ** 2)) ** (gam / (gam - 1))) * (
++                        ((gam + 1) / (2 * gam * x ** 2 - (gam - 1))) ** (1 / (gam - 1))) - p02_p01
+ 
+         def df(x):
+-            return -4*gam*x*((gam + 1)/(2*gam*x**2 - gam + 1))**(1/(gam - 1))*(x**2*(gam + 1)/(x**2*(gam - 1) + 2))**(gam/(gam - 1))/((gam - 1)*(2*gam*x**2 - gam + 1)) + gam*((gam + 1)/(2*gam*x**2 - gam + 1))**(1/(gam - 1))*(x**2*(gam + 1)/(x**2*(gam - 1) + 2))**(gam/(gam - 1))*(x**2*(gam - 1) + 2)*(-2*x**3*(gam - 1)*(gam + 1)/(x**2*(gam - 1) + 2)**2 + 2*x*(gam + 1)/(x**2*(gam - 1) + 2))/(x**2*(gam - 1)*(gam + 1))
++            return -4 * gam * x * ((gam + 1) / (2 * gam * x ** 2 - gam + 1)) ** (1 / (gam - 1)) * (
++                        x ** 2 * (gam + 1) / (x ** 2 * (gam - 1) + 2)) ** (gam / (gam - 1)) / (
++                        (gam - 1) * (2 * gam * x ** 2 - gam + 1)) + gam * (
++                        (gam + 1) / (2 * gam * x ** 2 - gam + 1)) ** (1 / (gam - 1)) * (
++                        x ** 2 * (gam + 1) / (x ** 2 * (gam - 1) + 2)) ** (gam / (gam - 1)) * (
++                        x ** 2 * (gam - 1) + 2) * (
++                        -2 * x ** 3 * (gam - 1) * (gam + 1) / (x ** 2 * (gam - 1) + 2) ** 2 + 2 * x * (gam + 1) / (
++                            x ** 2 * (gam - 1) + 2)) / (x ** 2 * (gam - 1) * (gam + 1))
+ 
+         x0 = 1
+         M1 = sc.optimize.newton(f, x0, df)
+         return M1
+ 
+-    def calc_M1_from_p02p1(p02_p1,gam):
++    def calc_M1_from_p02p1(p02_p1, gam):
+         def f(x):
+-            return ((1-gam+2*gam*x**2)/(gam+1))*(((((gam+1)**2)*x**2)/(4*gam*x**2 - 2*(gam - 1)))**(gam/(gam-1))) - p02_p1
++            return ((1 - gam + 2 * gam * x ** 2) / (gam + 1)) * (
++                        ((((gam + 1) ** 2) * x ** 2) / (4 * gam * x ** 2 - 2 * (gam - 1))) ** (
++                            gam / (gam - 1))) - p02_p1
++
+         def df(x):
+-            return 4*gam*x*(x**2*(gam + 1)**2/(4*gam*x**2 - 2*gam + 2))**(gam/(gam - 1))/(gam + 1) + gam*(x**2*(gam + 1)**2/(4*gam*x**2 - 2*gam + 2))**(gam/(gam - 1))*(-8*gam*x**3*(gam + 1)**2/(4*gam*x**2 - 2*gam + 2)**2 + 2*x*(gam + 1)**2/(4*gam*x**2 - 2*gam + 2))*(2*gam*x**2 - gam + 1)*(4*gam*x**2 - 2*gam + 2)/(x**2*(gam - 1)*(gam + 1)**3)
++            return 4 * gam * x * (x ** 2 * (gam + 1) ** 2 / (4 * gam * x ** 2 - 2 * gam + 2)) ** (gam / (gam - 1)) / (
++                        gam + 1) + gam * (x ** 2 * (gam + 1) ** 2 / (4 * gam * x ** 2 - 2 * gam + 2)) ** (
++                        gam / (gam - 1)) * (
++                        -8 * gam * x ** 3 * (gam + 1) ** 2 / (4 * gam * x ** 2 - 2 * gam + 2) ** 2 + 2 * x * (
++                            gam + 1) ** 2 / (4 * gam * x ** 2 - 2 * gam + 2)) * (2 * gam * x ** 2 - gam + 1) * (
++                        4 * gam * x ** 2 - 2 * gam + 2) / (x ** 2 * (gam - 1) * (gam + 1) ** 3)
+ 
+         x0 = 1
+         M1 = sc.optimize.newton(f, x0, df)
+         return M1
+ 
+-    def M1_func(value,gam):
++    def M1_func(value, gam):
+         return value
+ 
+     if nongamma == 'M1' and value < 1.0:
+         raise ValueError("M1 cannot be less than 1")
+ 
+     reln_calculate = {
+-            'M1': M1_func,
+-            'M2': calc_M1_from_M2,
+-            'rho2_rho1': calc_M1_from_rho2rho1,
+-            'p2_p1': calc_M1_from_p2p1,
+-            'T2_T1': calc_M1_from_T2T1,
+-            'p02_p01': calc_M1_from_p02p01,
+-            'p02_p1': calc_M1_from_p02p1
++        'M1': M1_func,
++        'M2': calc_M1_from_M2,
++        'rho2_rho1': calc_M1_from_rho2rho1,
++        'p2_p1': calc_M1_from_p2p1,
++        'T2_T1': calc_M1_from_T2T1,
++        'p02_p01': calc_M1_from_p02p01,
++        'p02_p1': calc_M1_from_p02p1
+     }
+ 
+-    M1 = reln_calculate[nongamma](value,gam)
++    M1 = reln_calculate[nongamma](value, gam)
+ 
+-    results ={
++    results = {
+         'M1': M1,
+-        'M2': ((2 + (gam - 1)*M1**2)/(2 * gam * M1**2 - (gam - 1))),
+-        'rho2/rho1': (((gam + 1) * M1 ** 2)/(2 + (gam - 1) * M1 ** 2)),
+-        'p2/p1': 1 + (2*gam/(gam + 1))*(M1**2 - 1),
+-        'T2/T1': 1 + ((2*(gam - 1)*(M1**2 - 1)*(gam*M1**2 +1))/((gam + 1)**2)*M1**2),
+-        'p02/p01': ((((gam + 1)*M1**2)/(2 + (gam - 1)*M1**2))**(gam/(gam - 1))) * (((gam + 1)/(2*gam*M1**2 - (gam - 1)))**(1/(gam - 1))),
+-        'p02/p1': ((1-gam+2*gam*M1**2)/(gam+1))*(((((gam+1)**2)*M1**2)/(4*gam*M1**2 - 2*(gam - 1)))**(gam/(gam-1))),
+-        'delS/R': np.log(((((gam + 1)*M1**2)/(2 + (gam - 1)*M1**2))**(gam/(gam - 1))) * (((gam + 1)/(2*gam*M1**2 - (gam - 1)))**(1/(gam - 1))))
++        'M2': np.sqrt((2 + (gam - 1) * M1 ** 2) / (2 * gam * M1 ** 2 - (gam - 1))),
++        'rho2/rho1': (((gam + 1) * M1 ** 2) / (2 + (gam - 1) * M1 ** 2)),
++        'p2/p1': 1 + (2 * gam / (gam + 1)) * (M1 ** 2 - 1),
++        'T2/T1': 1 + ((2 * (gam - 1) * (M1 ** 2 - 1) * (gam * M1 ** 2 + 1)) / ((gam + 1) ** 2) * M1 ** 2),
++        'p02/p01': ((((gam + 1) * M1 ** 2) / (2 + (gam - 1) * M1 ** 2)) ** (gam / (gam - 1))) * (
++                    ((gam + 1) / (2 * gam * M1 ** 2 - (gam - 1))) ** (1 / (gam - 1))),
++        'p02/p1': ((1 - gam + 2 * gam * M1 ** 2) / (gam + 1)) * (
++                    ((((gam + 1) ** 2) * M1 ** 2) / (4 * gam * M1 ** 2 - 2 * (gam - 1))) ** (gam / (gam - 1)))
+     }
+ 
+     return results
+ 
++
+ ### Oblique Shock Relations
+ def oblique_shock(**kwargs):
+     gam = kwargs.get('gamma')
+@@ -239,108 +262,217 @@
+     gamma = kwargs['gamma']
+ 
+     nongamma_keys = [key for key in kwargs if key != 'gamma']
+-
+-    nongamma = nongamma_keys
++    nongamma_keys = [i for i in nongamma_keys if i != 'Strong_Solution']
++    nongamma_strong = nongamma_keys
+ 
+-    reqd_keys = ['M1','M1n','del_deg','wave_ang_deg']
+-
+-    if nongamma[0] == nongamma[1]:
++    reqd_keys = ['M1', 'M1n', 'del_deg', 'wave_ang_deg']
++    optional = ['Strong_Solution'] #for oblique
++    if nongamma_strong[0] == nongamma_strong[1]:
+         raise TypeError("You cannot use the same parameter twice!")
+ 
+-    for i in nongamma:
++    for i in nongamma_strong:
+         if i not in reqd_keys:
+-            raise TypeError("How")
++            if i not in optional:
++                raise TypeError("How")
+ 
+         if i == 'M1' and kwargs[i] <= 1.0:
+             raise ValueError("M1 cannot be less than or equal to 1")
+ 
+-    values = [kwargs[i] for i in nongamma]
++    values = [kwargs[i] for i in nongamma_strong]
+ 
+-    def delta_from_beta_M1(M1,beta):
+-        return np.arctan(((np.sin(beta))*(2*M1**2)-1)/(np.tan(beta)*(2+(gamma + np.cos(2*beta))*M1**2)))
+-    def calc_beta_delta(M1,M1n):
+-        beta = np.arcsin(M1n/M1)
+-        delta = delta_from_beta_M1(M1,beta)
++    def delta_from_beta_M1(M1, beta):
++        return np.arctan(((((np.sin(beta) ** 2) * (M1 ** 2) - 1)) / ((2 + (gamma + np.cos(2 * beta)) * M1 ** 2))) * (
++                    2 / np.tan(beta)))
++
++    def find_Beta_delta_max(M1):
++        def f(x):
++            return 4 * M1 ** 2 * sin(x) * cos(x) / ((M1 ** 2 * (gamma + cos(2 * x)) + 2) * tan(x)) + 4 * M1 ** 2 * (
++                        M1 ** 2 * sin(x) ** 2 - 1) * sin(2 * x) / (
++                        (M1 ** 2 * (gamma + cos(2 * x)) + 2) ** 2 * tan(x)) + 2 * (M1 ** 2 * sin(x) ** 2 - 1) * (
++                        -tan(x) ** 2 - 1) / ((M1 ** 2 * (gamma + cos(2 * x)) + 2) * tan(x) ** 2)
++
++        def df(x):
++            return 16 * M1 ** 4 * sin(x) * sin(2 * x) * cos(x) / (
++                        (M1 ** 2 * (gamma + cos(2 * x)) + 2) ** 2 * tan(x)) + 16 * M1 ** 4 * (
++                        M1 ** 2 * sin(x) ** 2 - 1) * sin(2 * x) ** 2 / (
++                        (M1 ** 2 * (gamma + cos(2 * x)) + 2) ** 3 * tan(x)) + 8 * M1 ** 2 * (-tan(x) ** 2 - 1) * sin(
++                x) * cos(x) / ((M1 ** 2 * (gamma + cos(2 * x)) + 2) * tan(x) ** 2) - 4 * M1 ** 2 * sin(x) ** 2 / (
++                        (M1 ** 2 * (gamma + cos(2 * x)) + 2) * tan(x)) + 4 * M1 ** 2 * cos(x) ** 2 / (
++                        (M1 ** 2 * (gamma + cos(2 * x)) + 2) * tan(x)) + 8 * M1 ** 2 * (M1 ** 2 * sin(x) ** 2 - 1) * (
++                        -tan(x) ** 2 - 1) * sin(2 * x) / (
++                        (M1 ** 2 * (gamma + cos(2 * x)) + 2) ** 2 * tan(x) ** 2) + 8 * M1 ** 2 * (
++                        M1 ** 2 * sin(x) ** 2 - 1) * cos(2 * x) / (
++                        (M1 ** 2 * (gamma + cos(2 * x)) + 2) ** 2 * tan(x)) + 2 * (M1 ** 2 * sin(x) ** 2 - 1) * (
++                        -2 * tan(x) ** 2 - 2) * (-tan(x) ** 2 - 1) / (
++                        (M1 ** 2 * (gamma + cos(2 * x)) + 2) * tan(x) ** 3) - 2 * (M1 ** 2 * sin(x) ** 2 - 1) * (
++                        2 * tan(x) ** 2 + 2) / ((M1 ** 2 * (gamma + cos(2 * x)) + 2) * tan(x))
++
++        x0 = 0.2
++        max_beta = sc.optimize.newton(f, x0, df)
++        max_delta = delta_from_beta_M1(M1, max_beta)
++        return [max_beta, max_delta]
++
++    def find_Beta_delta_max2(M1n):
++        def f(x):
++            return 2 * (M1n ** 2 - 1) * (-tan(x) ** 2 - 1) / (
++                        (M1n ** 2 * (gamma + cos(2 * x)) / sin(x) ** 2 + 2) * tan(x) ** 2) + 2 * (M1n ** 2 - 1) * (
++                        2 * M1n ** 2 * (gamma + cos(2 * x)) * cos(x) / sin(x) ** 3 + 2 * M1n ** 2 * sin(2 * x) / sin(
++                    x) ** 2) / ((M1n ** 2 * (gamma + cos(2 * x)) / sin(x) ** 2 + 2) ** 2 * tan(x))
++
++        def df(x):
++            return 2 * (M1n ** 2 - 1) * (-2 * tan(x) ** 2 - 2) * (-tan(x) ** 2 - 1) / (
++                        (M1n ** 2 * (gamma + cos(2 * x)) / sin(x) ** 2 + 2) * tan(x) ** 3) - 2 * (M1n ** 2 - 1) * (
++                        2 * tan(x) ** 2 + 2) / ((M1n ** 2 * (gamma + cos(2 * x)) / sin(x) ** 2 + 2) * tan(x)) + 4 * (
++                        M1n ** 2 - 1) * (
++                        2 * M1n ** 2 * (gamma + cos(2 * x)) * cos(x) / sin(x) ** 3 + 2 * M1n ** 2 * sin(2 * x) / sin(
++                    x) ** 2) * (-tan(x) ** 2 - 1) / (
++                        (M1n ** 2 * (gamma + cos(2 * x)) / sin(x) ** 2 + 2) ** 2 * tan(x) ** 2) + 2 * (M1n ** 2 - 1) * (
++                        -2 * M1n ** 2 * (gamma + cos(2 * x)) / sin(x) ** 2 - 6 * M1n ** 2 * (gamma + cos(2 * x)) * cos(
++                    x) ** 2 / sin(x) ** 4 + 4 * M1n ** 2 * cos(2 * x) / sin(x) ** 2 - 8 * M1n ** 2 * sin(2 * x) * cos(
++                    x) / sin(x) ** 3) / ((M1n ** 2 * (gamma + cos(2 * x)) / sin(x) ** 2 + 2) ** 2 * tan(x)) + 2 * (
++                        M1n ** 2 - 1) * (
++                        2 * M1n ** 2 * (gamma + cos(2 * x)) * cos(x) / sin(x) ** 3 + 2 * M1n ** 2 * sin(2 * x) / sin(
++                    x) ** 2) * (
++                        4 * M1n ** 2 * (gamma + cos(2 * x)) * cos(x) / sin(x) ** 3 + 4 * M1n ** 2 * sin(2 * x) / sin(
++                    x) ** 2) / ((M1n ** 2 * (gamma + cos(2 * x)) / sin(x) ** 2 + 2) ** 3 * tan(x))
++
++        x0 = 0.2
++        max_beta = sc.optimize.newton(f, x0, df)
++        max_delta = delta_from_beta_M1(M1n, max_beta)
++        return [max_beta, max_delta]
++
++    def calc_beta_delta(M1, M1n):
++        beta = np.arcsin(M1n / M1)
++        delta = delta_from_beta_M1(M1, beta)
+         tmp = {
+             'M1': M1,
+             'M1n': M1n,
+-            'del_deg': (180/np.pi)*delta,
+-            'wave_angle_deg': (180 / np.pi) * beta
++            'del_deg': (180 / np.pi) * delta,
++            'wave_angle_deg': (180 / np.pi) * beta,
++            'beta': beta
+         }
+         return tmp
+ 
+-    def calc_M1n_delta(M1,wave_ang_deg):
+-        beta = wave_ang_deg * np.pi/180
+-        M1n = M1*np.sin(beta)
++    def calc_M1n_delta(M1, wave_ang_deg):
++        beta = wave_ang_deg * np.pi / 180
++        M1n = M1 * np.sin(beta)
+         delta = delta_from_beta_M1(M1, beta)
+         tmp = {
+             'M1': M1,
+             'M1n': M1n,
+             'del_deg': (180 / np.pi) * delta,
+-            'wave_angle_deg': (180 / np.pi) * beta
++            'wave_angle_deg': (180 / np.pi) * beta,
++            'beta': beta
+         }
+         return tmp
+ 
+-    def calc_M1n_beta(M1,del_deg):
+-        delta = del_deg * np.pi/180
++    def calc_M1n_beta(M1, del_deg, strong):
++        delta = del_deg * np.pi / 180
++        gamma = 1.4
+ 
+         def f(x):
+-            return ((np.sin(x))*(2*M1**2)-1)/(np.tan(x)*(2+(gamma + np.cos(2*x))*M1**2)) - np.tan(delta)
++            return ((((np.sin(x) ** 2) * (M1 ** 2) - 1)) / ((2 + (gamma + np.cos(2 * x)) * M1 ** 2))) * (
++                        2 / np.tan(x)) - np.tan(delta)
+ 
+         def df(x):
+-            return 2*M1**2*np.cos(x)/((M1**2*(gamma + np.cos(2*x)) + 2)*np.tan(x)) + 2*M1**2*(2*M1**2*np.sin(x) - 1)*np.sin(2*x)/((M1**2*(gamma + np.cos(2*x)) + 2)**2*np.tan(x)) + (2*M1**2*np.sin(x) - 1)*(-np.tan(x)**2 - 1)/((M1**2*(gamma + np.cos(2*x)) + 2)*np.tan(x)**2)
++            return 4 * M1 ** 2 * np.sin(x) * np.cos(x) / (
++                        (M1 ** 2 * (gamma + np.cos(2 * x)) + 2) * np.tan(x)) + 4 * M1 ** 2 * (
++                        M1 ** 2 * np.sin(x) ** 2 - 1) * np.sin(2 * x) / (
++                        (M1 ** 2 * (gamma + np.cos(2 * x)) + 2) ** 2 * np.tan(x)) + 2 * (
++                        M1 ** 2 * np.sin(x) ** 2 - 1) * (-np.tan(x) ** 2 - 1) / (
++                        (M1 ** 2 * (gamma + np.cos(2 * x)) + 2) * np.tan(x) ** 2)
+ 
+-        x0 = 20 * np.pi/180
+-        beta = sc.optimize.newton(f, x0, df)
+-        M1n = M1 * np.sin(beta)
+-        tmp = {
+-            'M1': M1,
+-            'M1n': M1n,
+-            'del_deg': (180 / np.pi) * delta,
+-            'wave_angle_deg': (180 / np.pi) * beta
+-        }
++        x0 = find_Beta_delta_max(M1)
++        if strong:
++            beta = sc.optimize.newton(f, x0[0] + 0.1, df)
++            M1n = M1 * np.sin(beta)
++            tmp = {
++                'M1': M1,
++                'M1n': M1n,
++                'del_deg': del_deg,
++                'wave_angle_deg': (180 / np.pi) * beta,
++                'beta': beta
++            }
++        else:
++            beta = sc.optimize.newton(f, x0[0] - 0.1, df)
++            M1n = M1 * np.sin(beta)
++            tmp = {
++                'M1': M1,
++                'M1n': M1n,
++                'del_deg': del_deg,
++                'wave_angle_deg': (180 / np.pi) * beta,
++                'beta': beta
++            }
+         return tmp
+ 
+-    def calc_M1_delta(M1n,wave_angle_deg):
+-        beta = wave_angle_deg * np.pi/180
++    def calc_M1_delta(M1n, wave_angle_deg):
++        beta = wave_angle_deg * np.pi / 180
+         M1 = M1n / np.sin(beta)
+-        delta = delta_from_beta_M1(M1,beta)
++        delta = delta_from_beta_M1(M1, beta)
+         tmp = {
+             'M1': M1,
+             'M1n': M1n,
+-            'del_deg': (180 / np.pi) * delta,
+-            'wave_angle_deg': (180 / np.pi) * beta
++            'del_deg': delta*180/np.pi,
++            'wave_angle_deg': (180 / np.pi) * beta,
++            'beta': beta
+         }
+         return tmp
+ 
+-    def calc_M1_beta(M1n,del_deg):
+-        delta = del_deg * np.pi/180
++    def calc_M1_beta(M1n, del_deg, strong):
++        delta = del_deg * np.pi / 180
+ 
+         def f(x):
+-            return ((2*M1n**2 - 1)/(np.tan(x)*(2 + (gamma + np.cos(2*x))*(M1n/np.sin(x))**2))) - np.tan(delta)
++            return ((2 * (M1n ** 2 - 1)) / (
++                        np.tan(x) * (2 + (gamma + np.cos(2 * x)) * (M1n / np.sin(x)) ** 2))) - np.tan(delta)
+ 
+         def df(x):
+-            return (2*M1n**2 - 1)*(-np.tan(x)**2 - 1)/((M1n**2*(gamma + np.cos(2*x))/np.sin(x)**2 + 2)*np.tan(x)**2) + (2*M1n**2 - 1)*(2*M1n**2*(gamma + np.cos(2*x))*np.cos(x)/np.sin(x)**3 + 2*M1n**2*np.sin(2*x)/np.sin(x)**2)/((M1n**2*(gamma + np.cos(2*x))/np.sin(x)**2 + 2)**2*np.tan(x))
++            return (2 * M1n ** 2 - 1) * (-np.tan(x) ** 2 - 1) / (
++                        (M1n ** 2 * (gamma + np.cos(2 * x)) / np.sin(x) ** 2 + 2) * np.tan(x) ** 2) + (
++                        2 * M1n ** 2 - 1) * (
++                        2 * M1n ** 2 * (gamma + np.cos(2 * x)) * np.cos(x) / np.sin(x) ** 3 + 2 * M1n ** 2 * np.sin(
++                    2 * x) / np.sin(x) ** 2) / (
++                        (M1n ** 2 * (gamma + np.cos(2 * x)) / np.sin(x) ** 2 + 2) ** 2 * np.tan(x))
+ 
+-        x0 = 20 * np.pi / 180
+-        beta = sc.optimize.newton(f, x0, df)
+-        M1 = M1n / np.sin(beta)
+-        tmp = {
+-            'M1': M1,
+-            'M1n': M1n,
+-            'del_deg': (180 / np.pi) * delta,
+-            'wave_angle_deg': (180 / np.pi) * beta
+-        }
+-        return tmp
++        x0 = find_Beta_delta_max2(M1n)
++        if x0[1] < delta:
++            raise ValueError("Detached Shock")
++
++        if strong:
++            beta = sc.optimize.newton(f, x0[0] + 0.1, df)
++            M1 = M1n / np.sin(beta)
++            tmp = {
++                'M1': M1,
++                'M1n': M1n,
++                'del_deg': del_deg,
++                'wave_angle_deg': (180 / np.pi) * beta,
++                'beta': beta
++            }
++            return tmp
++        else:
++            beta = sc.optimize.newton(f, x0[0] - 0.1, df)
++            M1 = M1n / np.sin(beta)
++            tmp = {
++                'M1': M1,
++                'M1n': M1n,
++                'del_deg': del_deg,
++                'wave_angle_deg': (180 / np.pi) * beta,
++                'beta': beta
++            }
++            return tmp
+ 
+-    def calc_M1_M1n(wave_angle_deg,del_deg):
+-        beta = wave_angle_deg * np.pi/180
+-        delta = del_deg * np.pi/180
++    def calc_M1_M1n(wave_angle_deg, del_deg):
++        beta = wave_angle_deg * np.pi / 180
++        delta = del_deg * np.pi / 180
++        gamma = 1.4
++
+         def f(x):
+-            return ((np.sin(beta)) * (2 * x ** 2) - 1) / (np.tan(beta) * (2 + (gamma + np.cos(2 * beta)) * x ** 2)) - np.tan(delta)
++            return (2 * ((np.sin(beta) ** 2) * (x ** 2) - 1)) / (
++                        np.tan(beta) * (2 + (gamma + np.cos(2 * beta)) * x ** 2)) - np.tan(delta)
+ 
+         def df(x):
+-            return -2*x*(gamma + np.cos(2*beta))*(2*x**2*np.sin(beta) - 1)/((x**2*(gamma + np.cos(2*beta)) + 2)**2*np.tan(beta)) + 4*x*np.sin(beta)/((x**2*(gamma + np.cos(2*beta)) + 2)*np.tan(beta))
++            return -2 * x * (gamma + cos(2 * beta)) * (2 * x ** 2 * sin(beta) ** 2 - 2) / (
++                        (x ** 2 * (gamma + cos(2 * beta)) + 2) ** 2 * tan(beta)) + 4 * x * sin(beta) ** 2 / (
++                        (x ** 2 * (gamma + cos(2 * beta)) + 2) * tan(beta))
+ 
+         x0 = 1.5
+         M1 = sc.optimize.newton(f, x0, df)
+@@ -348,54 +480,56 @@
+         tmp = {
+             'M1': M1,
+             'M1n': M1n,
+-            'del_deg': (180 / np.pi) * delta,
+-            'wave_angle_deg': (180 / np.pi) * beta
++            'del_deg': del_deg,
++            'wave_angle_deg': (180 / np.pi) * beta,
++            'beta': beta
+         }
+         return tmp
+ 
+-    def calc_unknown(p1,v1,p2,v2):
++    def calc_unknown(p1, v1, p2, v2):
+         param_values = {p1: v1, p2: v2}
+         combos = {
+-            frozenset({'M1','M1n'}): calc_beta_delta,
+-            frozenset({'M1','wave_ang_deg'}): calc_M1n_delta,
+-            frozenset({'M1','del_deg'}): calc_M1n_beta,
+-            frozenset({'M1n','wave_angle_deg'}): calc_M1_delta,
+-            frozenset({'M1n','del_deg'}): calc_M1_beta,
+-            frozenset({'wave_angle_deg','del_deg'}): calc_M1_M1n
++            frozenset({'M1', 'M1n'}): calc_beta_delta,
++            frozenset({'M1', 'wave_ang_deg'}): calc_M1n_delta,
++            frozenset({'M1', 'del_deg'}): calc_M1n_beta,
++            frozenset({'M1n', 'wave_angle_deg'}): calc_M1_delta,
++            frozenset({'M1n', 'del_deg'}): calc_M1_beta,
++            frozenset({'wave_angle_deg', 'del_deg'}): calc_M1_M1n
+         }
+ 
+         input_combo = frozenset(param_values.keys())
+ 
+         handle = combos.get(input_combo)
+         func_params = handle.__code__.co_varnames[:handle.__code__.co_argcount]
+-        args = [param_values[param] for param in func_params]
++        args = [param_values[param] for param in func_params if param != 'strong']
+ 
++        if 'wave_angle_deg' not in nongamma_strong:
++            if not ({'M1', 'M1n'}.issubset(nongamma_strong)):
++                strong = kwargs['Strong_Solution']
++                args.append(strong)
++
++        print(args)
+         return handle(*args)
+ 
+-    Output = calc_unknown(nongamma[0],values[0],nongamma[1],values[1])
+-    properties = norm_shock(M1=Output['M1n'],gamma=Output['gamma'])
++    print(nongamma_strong[1], values[1], nongamma_strong[0], values[0])
++    Output = calc_unknown(nongamma_strong[1], values[1], nongamma_strong[0], values[0])
++
++    properties = norm_shock(M1=Output['M1n'], gamma=kwargs['gamma'])
+ 
+     results = {
+         'M1n': Output['M1n'],
+         'M1': Output['M1'],
+-        'Wave angle (deg)': Output['beta'],
+-        'Delta (deg)': Output['delta'],
++        'Wave angle (deg)': Output['wave_angle_deg'],
++        'Delta (deg)': Output['del_deg'],
+         'M2n': properties['M2'],
+-        'M2': properties['M2'] / np.sin(Output['beta'] - Output['delta']),
++        'M2': properties['M2'] / np.sin(Output['beta'] - Output['del_deg']*np.pi/180),
+         'rho2/rho1': properties['rho2/rho1'],
+         'p2/p1': properties['p2/p1'],
+         'T2/T1': properties['T2/T1'],
+         'p02/p01': properties['p02/p01'],
+-        'delS/R': properties['delS/R']
+     }
+     return results
+ 
+ 
+-
+-
+-
+-
+-
+-
+-
+-
++#print(oblique_shock(M1=2.0, del_deg=20, gamma=1.4, Strong_Solution=True))
++#print(norm_shock(M1=1.925101153691453,gamma=1.4))
+\ No newline at end of file
+Index: .idea/modules.xml
+===================================================================
+diff --git a/.idea/modules.xml b/.idea/modules.xml
+new file mode 100644
+--- /dev/null	
++++ b/.idea/modules.xml	
+@@ -0,0 +1,8 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<project version="4">
++  <component name="ProjectModuleManager">
++    <modules>
++      <module fileurl="file://$PROJECT_DIR$/.idea/Compressible_Flow_Calc.iml" filepath="$PROJECT_DIR$/.idea/Compressible_Flow_Calc.iml" />
++    </modules>
++  </component>
++</project>
+\ No newline at end of file
+Index: .idea/misc.xml
+===================================================================
+diff --git a/.idea/misc.xml b/.idea/misc.xml
+new file mode 100644
+--- /dev/null	
++++ b/.idea/misc.xml	
+@@ -0,0 +1,7 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<project version="4">
++  <component name="Black">
++    <option name="sdkName" value="Python 3.11" />
++  </component>
++  <component name="ProjectRootManager" version="2" project-jdk-name="Python 3.11" project-jdk-type="Python SDK" />
++</project>
+\ No newline at end of file
+Index: .idea/vcs.xml
+===================================================================
+diff --git a/.idea/vcs.xml b/.idea/vcs.xml
+new file mode 100644
+--- /dev/null	
++++ b/.idea/vcs.xml	
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<project version="4">
++  <component name="VcsDirectoryMappings">
++    <mapping directory="" vcs="Git" />
++  </component>
++</project>
+\ No newline at end of file
+Index: .idea/inspectionProfiles/profiles_settings.xml
+===================================================================
+diff --git a/.idea/inspectionProfiles/profiles_settings.xml b/.idea/inspectionProfiles/profiles_settings.xml
+new file mode 100644
+--- /dev/null	
++++ b/.idea/inspectionProfiles/profiles_settings.xml	
+@@ -0,0 +1,6 @@
++<component name="InspectionProjectProfileManager">
++  <settings>
++    <option name="USE_PROJECT_PROFILE" value="false" />
++    <version value="1.0" />
++  </settings>
++</component>
+\ No newline at end of file
+Index: .idea/.gitignore
+===================================================================
+diff --git a/.idea/.gitignore b/.idea/.gitignore
+new file mode 100644
+--- /dev/null	
++++ b/.idea/.gitignore	
+@@ -0,0 +1,3 @@
++# Default ignored files
++/shelf/
++/workspace.xml
+Index: main.py
+===================================================================
+diff --git a/main.py b/main.py
+new file mode 100644
+--- /dev/null	
++++ b/main.py	
+@@ -0,0 +1,24 @@
++import tkinter as tk
++from tkinter import ttk
++import Calculations as calc
++
++print("Compressible Flows Calculator by: Gaurav B\n")
++print("ver 1.0")
++print("---------------\n")
++
++
++def is_float(value):
++    try:
++        float(value)
++        return True
++    except ValueError:
++        return False
++
++
++
++root = tk.Tk()
++root.title("Compressible Flow Calculator")
++
++isen_dropdown = ['M','p0_p','rho0_rho','T0_T','Prandtl_Meyer_Angle_(deg)','Mach_Wave_Angel_(deg)','A_As_sub','A_As_sup']
++norm_shock_dropdown = ['M1','M2','rho2_rho1','p2_p1','T2_T1','p02_p01','p02_p1']
++oblique_shock_dropdown = ['M1n','M1','wave_angle_deg','M2n','M2','rho2_rho1','p2_p1','T2_T1','p02_p01','p02_p1']
+Index: .idea/inspectionProfiles/Project_Default.xml
+===================================================================
+diff --git a/.idea/inspectionProfiles/Project_Default.xml b/.idea/inspectionProfiles/Project_Default.xml
+new file mode 100644
+--- /dev/null	
++++ b/.idea/inspectionProfiles/Project_Default.xml	
+@@ -0,0 +1,12 @@
++<component name="InspectionProjectProfileManager">
++  <profile version="1.0">
++    <option name="myName" value="Project Default" />
++    <inspection_tool class="PyUnresolvedReferencesInspection" enabled="true" level="WARNING" enabled_by_default="true">
++      <option name="ignoredIdentifiers">
++        <list>
++          <option value="Numerical_methods.*" />
++        </list>
++      </option>
++    </inspection_tool>
++  </profile>
++</component>
+\ No newline at end of file
