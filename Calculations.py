@@ -34,8 +34,7 @@ def isen(**kwargs):
             return 2 * gam * x * (gam / 2 - 1 / 2) * (x ** 2 * (gam / 2 - 1 / 2) + 1) ** (gam / (gam - 1)) / (
                     (gam - 1) * (x ** 2 * (gam / 2 - 1 / 2) + 1))
 
-        x0 = 1.0
-        M = sc.optimize.newton(f, x0, df)
+        M = sc.optimize.brentq(f, 1e-6, 100)
         return M
 
     def calc_mach_from_rho0rho(rho0_rho, gam):
@@ -46,8 +45,7 @@ def isen(**kwargs):
             return 2 * x * (gam / 2 - 1 / 2) * (x ** 2 * (gam / 2 - 1 / 2) + 1) ** (1 / (gam - 1)) / (
                     (gam - 1) * (x ** 2 * (gam / 2 - 1 / 2) + 1))
 
-        x0 = 1.0
-        M = sc.optimize.newton(f, x0, df)
+        M = sc.optimize.brentq(f, 1e-6, 100)
         return M
 
     def calc_mach_from_t0t(T0_T, gam):
@@ -57,8 +55,7 @@ def isen(**kwargs):
         def df(x):
             return 2 * x * (gam / 2 - 1 / 2)
 
-        x0 = 1.0
-        M = sc.optimize.newton(f, x0, df)
+        M = sc.optimize.brentq(f, 1e-6, 100)
         return M
 
     def calc_mach_from_prandtl_meyer(angle, gam):
@@ -72,8 +69,7 @@ def isen(**kwargs):
             return x * np.sqrt((gam + 1) / (gam - 1)) * np.sqrt((gam - 1) * (x ** 2 - 1) / (gam + 1)) / (
                     (x ** 2 - 1) * ((gam - 1) * (x ** 2 - 1) / (gam + 1) + 1)) - 1 / (x * np.sqrt(x ** 2 - 1))
 
-        x0 = 1.5
-        M = sc.optimize.newton(f, x0, df)
+        M = sc.optimize.brentq(f, 1 + 1e-12, 1e3)
         return M
 
     def calc_mach_from_aa(aa, gam, supersonic=True):
@@ -86,12 +82,10 @@ def isen(**kwargs):
                     2 * (x ** 2 * (gam / 2 - 1 / 2) + 1) / (gam + 1)) ** ((gam + 1) / (2 * gam - 2)) / x ** 2
 
         if supersonic:
-            x0 = 1.5
-            M = sc.optimize.newton(f, x0, df)
+            M = sc.optimize.brentq(f, 1, 100)
 
         else:
-            x0 = 0.5
-            M = sc.optimize.newton(f, x0, df)
+            M = sc.optimize.brentq(f, 1e-6, 1)
 
         return M
 
@@ -151,8 +145,7 @@ def norm_shock(**kwargs):
             return -4 * gam * x * (x ** 2 * (gam - 1) + 2) / (2 * gam * x ** 2 - gam + 1) ** 2 + 2 * x * (gam - 1) / (
                         2 * gam * x ** 2 - gam + 1)
 
-        x0 = 0.5
-        M1 = sc.optimize.newton(f, x0, df)
+        M1 = sc.optimize.brentq(f, 1, 100)
         return M1
 
     def calc_M1_from_rho2rho1(rho2_rho1, gam):
@@ -163,8 +156,7 @@ def norm_shock(**kwargs):
             return -2 * x ** 3 * (gam - 1) * (gam + 1) / (x ** 2 * (gam - 1) + 2) ** 2 + 2 * x * (gam + 1) / (
                         x ** 2 * (gam - 1) + 2)
 
-        x0 = 1
-        M1 = sc.optimize.newton(f, x0, df)
+        M1 = sc.optimize.brentq(f, 1, 100)
         return M1
 
     def calc_M1_from_p2p1(p2_p1, gam):
@@ -174,8 +166,7 @@ def norm_shock(**kwargs):
         def df(x):
             return 4 * gam * x / (gam + 1)
 
-        x0 = 1
-        M1 = sc.optimize.newton(f, x0, df)
+        M1 = sc.optimize.brentq(f, 1, 100)
         return M1
 
     def calc_M1_from_T2T1(T2_T1, gam):
@@ -187,8 +178,7 @@ def norm_shock(**kwargs):
                         gam * x ** 2 + 1) / (gam + 1) ** 2 + 2 * x * (2 * gam - 2) * (x ** 2 - 1) * (
                         gam * x ** 2 + 1) / (gam + 1) ** 2
 
-        x0 = 1
-        M1 = sc.optimize.newton(f, x0, df)
+        M1 = sc.optimize.brentq(f, 1, 100)
         return M1
 
     def calc_M1_from_p02p01(p02_p01, gam):
@@ -206,8 +196,7 @@ def norm_shock(**kwargs):
                         -2 * x ** 3 * (gam - 1) * (gam + 1) / (x ** 2 * (gam - 1) + 2) ** 2 + 2 * x * (gam + 1) / (
                             x ** 2 * (gam - 1) + 2)) / (x ** 2 * (gam - 1) * (gam + 1))
 
-        x0 = 1
-        M1 = sc.optimize.newton(f, x0, df)
+        M1 = sc.optimize.brentq(f, 1, 100)
         return M1
 
     def calc_M1_from_p02p1(p02_p1, gam):
@@ -224,8 +213,7 @@ def norm_shock(**kwargs):
                             gam + 1) ** 2 / (4 * gam * x ** 2 - 2 * gam + 2)) * (2 * gam * x ** 2 - gam + 1) * (
                         4 * gam * x ** 2 - 2 * gam + 2) / (x ** 2 * (gam - 1) * (gam + 1) ** 3)
 
-        x0 = 1
-        M1 = sc.optimize.newton(f, x0, df)
+        M1 = sc.optimize.brentq(f, 1, 100)
         return M1
 
     def M1_func(value, gam):
@@ -316,8 +304,7 @@ def oblique_shock(**kwargs):
                         (M1 ** 2 * (gamma + cos(2 * x)) + 2) * tan(x) ** 3) - 2 * (M1 ** 2 * sin(x) ** 2 - 1) * (
                         2 * tan(x) ** 2 + 2) / ((M1 ** 2 * (gamma + cos(2 * x)) + 2) * tan(x))
 
-        x0 = 0.2
-        max_beta = sc.optimize.newton(f, x0, df)
+        max_beta = sc.optimize.brentq(f, np.arcsin(1 / M1), np.pi / 2 - 1e-6)
         max_delta = delta_from_beta_M1(M1, max_beta)
         return [max_beta, max_delta]
 
@@ -345,8 +332,7 @@ def oblique_shock(**kwargs):
                         4 * M1n ** 2 * (gamma + cos(2 * x)) * cos(x) / sin(x) ** 3 + 4 * M1n ** 2 * sin(2 * x) / sin(
                     x) ** 2) / ((M1n ** 2 * (gamma + cos(2 * x)) / sin(x) ** 2 + 2) ** 3 * tan(x))
 
-        x0 = 0.2
-        max_beta = sc.optimize.newton(f, x0, df)
+        max_beta = sc.optimize.brentq(f, 1e-6, np.pi / 2 - 1e-6)
         max_delta = delta_from_beta_M1(M1n, max_beta)
         return [max_beta, max_delta]
 
@@ -391,7 +377,7 @@ def oblique_shock(**kwargs):
 
         x0 = find_Beta_delta_max(M1)
         if strong:
-            beta = sc.optimize.newton(f, x0[0] + 0.1, df)
+            beta = sc.optimize.brentq(f, x0[0], np.pi / 2 - 1e-6)
             M1n = M1 * np.sin(beta)
             tmp = {
                 'M1': M1,
@@ -400,7 +386,7 @@ def oblique_shock(**kwargs):
                 'wave_angle_deg': (180 / np.pi) * beta
             }
         else:
-            beta = sc.optimize.newton(f, x0[0] - 0.1, df)
+            beta = sc.optimize.brentq(f, np.arcsin(1 / M1), x0[0])
             M1n = M1 * np.sin(beta)
             tmp = {
                 'M1': M1,
@@ -444,7 +430,7 @@ def oblique_shock(**kwargs):
             return None
 
         if strong:
-            beta = sc.optimize.newton(f, x0[0] + 0.1, df)
+            beta = sc.optimize.brentq(f, x0[0], np.pi / 2 - 1e-6)
             M1 = M1n / np.sin(beta)
             tmp = {
                 'M1': M1,
@@ -454,7 +440,7 @@ def oblique_shock(**kwargs):
             }
             return tmp
         else:
-            beta = sc.optimize.newton(f, x0[0] - 0.1, df)
+            beta = sc.optimize.brentq(f, 1e-6, x0[0])
             M1 = M1n / np.sin(beta)
             tmp = {
                 'M1': M1,
@@ -478,8 +464,7 @@ def oblique_shock(**kwargs):
                         (x ** 2 * (gamma + cos(2 * beta)) + 2) ** 2 * tan(beta)) + 4 * x * sin(beta) ** 2 / (
                         (x ** 2 * (gamma + cos(2 * beta)) + 2) * tan(beta))
 
-        x0 = 1.5
-        M1 = sc.optimize.newton(f, x0, df)
+        M1 = sc.optimize.brentq(f, 1 / np.sin(beta), 100)
         M1n = M1 * np.sin(beta)
         tmp = {
             'M1': M1,
@@ -493,7 +478,7 @@ def oblique_shock(**kwargs):
         param_values = {p1: v1, p2: v2}
         combos = {
             frozenset({'M1', 'M1n'}): calc_beta_delta,
-            frozenset({'M1', 'wave_ang_deg'}): calc_M1n_delta,
+            frozenset({'M1', 'wave_angle_deg'}): calc_M1n_delta,
             frozenset({'M1', 'del_deg'}): calc_M1n_beta,
             frozenset({'M1n', 'wave_angle_deg'}): calc_M1_delta,
             frozenset({'M1n', 'del_deg'}): calc_M1_beta,
